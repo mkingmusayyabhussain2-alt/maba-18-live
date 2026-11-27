@@ -1,7 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
-import { formatViews, type Category, type Video } from "@/lib/videos";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { formatViews, type Video } from "@/lib/videos";
 
 const AGE_KEY = "maba18-confirmed";
 
@@ -14,11 +14,6 @@ interface VideosResponse {
   error?: string;
 }
 
-interface CategoriesResponse {
-  categories: Category[];
-  error?: string;
-}
-
 export default function Home() {
   // Age gate: null = not checked yet, true = confirmed adult, false = exited.
   const [confirmed, setConfirmed] = useState<boolean | null>(null);
@@ -26,9 +21,7 @@ export default function Home() {
 
   const [input, setInput] = useState("");
   const [activeQuery, setActiveQuery] = useState("");
-  const [activeCategory, setActiveCategory] = useState<Category | null>(null);
   const [videos, setVideos] = useState<Video[]>([]);
-  const [categories, setCategories] = useState<Category[]>([]);
   const [page, setPage] = useState(1);
   const [hasMore, setHasMore] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -36,6 +29,7 @@ export default function Home() {
   const [error, setError] = useState("");
   const [searched, setSearched] = useState(false);
   const [selected, setSelected] = useState<Video | null>(null);
+  const playerRef = useRef<HTMLDivElement | null>(null);
 
   // Read the saved age choice once, on mount.
   useEffect(() => {
@@ -55,64 +49,46 @@ export default function Home() {
     setConfirmed(true);
   };
 
-  const runSearch = useCallback(
-    async (q: string, p: number, append: boolean, categoryId: number | null) => {
-      if (append) setLoadingMore(true);
-      else setLoading(true);
-      setError("");
-      try {
-        const params = new URLSearchParams({ q, page: String(p) });
-        if (categoryId) params.set("category", String(categoryId));
-        const res = await fetch(`/api/videos?${params.toString()}`);
-        const data = (await res.json()) as VideosResponse;
-        if (!res.ok) {
-          setError(data.error || "Something went wrong — try again.");
-          if (!append) setVideos([]);
-          return;
-        }
-        setHasMore(data.hasMore);
-        setVideos((prev) => {
-          if (!append) return data.videos;
-          const seen = new Set(prev.map((v) => v.id));
-          return [...prev, ...data.videos.filter((v) => !seen.has(v.id))];
-        });
-      } catch {
-        setError("No response from the internet or server — try again.");
+  const runSearch = useCallback(async (q: string, p: number, append: boolean) => {
+    if (append) setLoadingMore(true);
+    else setLoading(true);
+    setError("");
+    try {
+      const params = new URLSearchParams({ q, page: String(p) });
+      const res = await fetch(`/api/videos?${params.toString()}`);
+      const data = (await res.json()) as VideosResponse;
+      if (!res.ok) {
+        setError(data.error || "Something went wrong — try again.");
         if (!append) setVideos([]);
-      } finally {
-        setLoading(false);
-        setLoadingMore(false);
+        return;
       }
-    },
-    [],
-  );
+      setHasMore(data.hasMore);
+      setVideos((prev) => {
+        if (!append) return data.videos;
+        const seen = new Set(prev.map((v) => v.id));
+        return [...prev, ...data.videos.filter((v) => !seen.has(v.id))];
+      });
+    } catch {
+      setError("No response from the internet or server — try again.");
+      if (!append) setVideos([]);
+    } finally {
+      setLoading(false);
+      setLoadingMore(false);
+    }
+  }, []);
 
   const search = useCallback(
-    (q: string, category: Category | null) => {
+    (q: string) => {
       const query = q.trim();
-      if (!query && !category) return;
+      if (!query) return;
+      setSelected(null);
       setActiveQuery(query);
-      setActiveCategory(category);
       setPage(1);
       setSearched(true);
-      void runSearch(query, 1, false, category?.id ?? null);
+      void runSearch(query, 1, false);
     },
     [runSearch],
   );
-
-  // Load categories (live, from RedTube) once the gate is passed.
-  useEffect(() => {
-    if (!confirmed) return;
-    void (async () => {
-      try {
-        const res = await fetch("/api/categories");
-        const data = (await res.json()) as CategoriesResponse;
-        if (res.ok) setCategories(data.categories);
-      } catch {
-        // Chips just stay empty — search still works.
-      }
-    })();
-  }, [confirmed]);
 
   // First load (after the gate): a default search so the page is never empty.
   useEffect(() => {
@@ -122,17 +98,17 @@ export default function Home() {
     setActiveQuery(DEFAULT_SEARCH);
     setPage(randomPage);
     setSearched(true);
-    void runSearch(DEFAULT_SEARCH, randomPage, false, null);
+    void runSearch(DEFAULT_SEARCH, randomPage, false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [confirmed]);
 
   const loadMore = () => {
     const next = page + 1;
     setPage(next);
-    void runSearch(activeQuery, next, true, activeCategory?.id ?? null);
+    void runSearch(activeQuery, next, true);
   };
 
-  // Close the watch modal with ESC.
+  // Close the inline player with ESC.
   useEffect(() => {
     if (!selected) return;
     const onKey = (e: KeyboardEvent) => {
@@ -140,6 +116,12 @@ export default function Home() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
+  }, [selected]);
+
+  // When a video is picked, bring the big inline player into view.
+  useEffect(() => {
+    if (!selected) return;
+    playerRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
   }, [selected]);
 
   // --- Under-18 exit screen: nothing else on the page. ---
@@ -189,70 +171,86 @@ export default function Home() {
   return (
     <div className="flex flex-col flex-1">
       <main className="mx-auto w-full max-w-6xl px-4 pb-16 flex-1">
-        {/* Header */}
-        <div className="mt-6 flex items-baseline justify-between gap-3">
-          <h1 className="text-3xl font-black tracking-tight">
-            MABA <span className="text-accent">18+</span>
-          </h1>
-          <span className="rounded-full border border-accent/40 bg-accent/15 px-3 py-1 text-xs font-bold text-accent">
-            Adults only (18+)
-          </span>
+        {/* Top: ONLY the search bar — sticky, nothing else above it. */}
+        <div className="sticky top-0 z-40 -mx-4 px-4 py-3 bg-ink/95 backdrop-blur border-b border-line">
+          <form
+            className="mx-auto flex w-full max-w-6xl gap-2"
+            onSubmit={(e) => {
+              e.preventDefault();
+              search(input);
+            }}
+          >
+            <input
+              value={input}
+              onChange={(e) => setInput(e.target.value)}
+              placeholder="Search videos..."
+              className="flex-1 min-w-0 rounded-full border border-line bg-panel px-5 py-3.5 text-base text-zinc-100 placeholder:text-zinc-500 outline-none focus:border-accent"
+              aria-label="Video search"
+            />
+            <button
+              type="submit"
+              className="shrink-0 rounded-full bg-accent px-6 py-3.5 text-base font-bold text-white hover:brightness-110 active:scale-95 transition"
+            >
+              Search
+            </button>
+          </form>
         </div>
 
-        {/* Search */}
-        <form
-          className="mt-5 flex gap-2"
-          onSubmit={(e) => {
-            e.preventDefault();
-            search(input, null);
-          }}
-        >
-          <input
-            value={input}
-            onChange={(e) => setInput(e.target.value)}
-            placeholder="Search videos..."
-            className="flex-1 min-w-0 rounded-full border border-line bg-panel px-5 py-3.5 text-base text-zinc-100 placeholder:text-zinc-500 outline-none focus:border-accent"
-            aria-label="Video search"
-          />
-          <button
-            type="submit"
-            className="shrink-0 rounded-full bg-accent px-6 py-3.5 text-base font-bold text-white hover:brightness-110 active:scale-95 transition"
-          >
-            Search
-          </button>
-        </form>
-
-        {/* Categories — live from RedTube */}
-        {categories.length > 0 && (
-          <div className="mt-4 flex flex-wrap gap-2">
-            {categories.map((c) => (
-              <button
-                key={c.id}
-                type="button"
-                onClick={() => {
-                  setInput(c.name);
-                  search(c.name, c);
-                }}
-                className={`rounded-full border px-4 py-1.5 text-sm transition active:scale-95 ${
-                  activeCategory?.id === c.id
-                    ? "border-accent bg-accent text-white font-bold"
-                    : "border-line bg-panel text-zinc-300 hover:border-accent hover:text-white"
-                }`}
-              >
-                {c.name}
-              </button>
-            ))}
+        {/* Big inline player — video plays right here, inside the site. */}
+        {selected && (
+          <div ref={playerRef} className="fade-up mt-5 scroll-mt-24">
+            <div className="overflow-hidden rounded-3xl border border-line bg-panel shadow-2xl shadow-black/60">
+              <div className="aspect-video w-full bg-black">
+                <iframe
+                  src={selected.embedUrl}
+                  title={selected.title}
+                  className="h-full w-full"
+                  allow="autoplay; fullscreen"
+                  allowFullScreen
+                />
+              </div>
+              <div className="p-5">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <h3 className="font-bold text-lg leading-snug sm:text-xl">
+                      {selected.title}
+                    </h3>
+                    <p className="text-sm text-zinc-400 mt-1.5">
+                      {formatViews(selected.views)} views · {selected.rating}
+                      {selected.duration ? ` · ${selected.duration}` : ""} ·{" "}
+                      {selected.source}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setSelected(null)}
+                    className="shrink-0 rounded-full border border-line px-3.5 py-1.5 text-sm font-bold text-zinc-300 hover:border-accent hover:text-white"
+                    aria-label="Close player"
+                  >
+                    ✕ Close
+                  </button>
+                </div>
+                <a
+                  href={selected.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="mt-3 inline-block text-sm font-semibold text-zinc-400 underline underline-offset-4 hover:text-white"
+                >
+                  Watch on {selected.source} ↗
+                </a>
+              </div>
+            </div>
           </div>
         )}
 
         {/* Loading skeletons */}
         {loading && (
-          <div className="mt-8 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
-            {Array.from({ length: 8 }).map((_, i) => (
+          <div className="mt-6 grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
+            {Array.from({ length: 6 }).map((_, i) => (
               <div key={i} className="animate-pulse">
                 <div className="aspect-video rounded-2xl bg-panel" />
-                <div className="mt-2 h-4 w-5/6 rounded bg-panel" />
-                <div className="mt-1.5 h-3 w-2/3 rounded bg-panel" />
+                <div className="mt-3 h-5 w-5/6 rounded bg-panel" />
+                <div className="mt-2 h-4 w-2/3 rounded bg-panel" />
               </div>
             ))}
           </div>
@@ -265,7 +263,7 @@ export default function Home() {
             <p className="text-zinc-400 mt-1">{error}</p>
             <button
               type="button"
-              onClick={() => search(activeQuery || input, activeCategory)}
+              onClick={() => search(activeQuery || input)}
               className="mt-4 rounded-full bg-accent px-5 py-2 text-sm font-bold text-white hover:brightness-110"
             >
               Try again
@@ -284,21 +282,26 @@ export default function Home() {
           </div>
         )}
 
-        {/* Results grid */}
+        {/* Results grid — bigger, clearer cards */}
         {!loading && videos.length > 0 && (
           <>
-            <p className="mt-8 mb-3 text-sm text-zinc-400">
-              &ldquo;{activeQuery}&rdquo; — {videos.length} videos found
-            </p>
-            <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
+            <div className="mt-6 grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
               {videos.map((video) => (
                 <button
                   key={video.id}
                   type="button"
                   onClick={() => setSelected(video)}
-                  className="fade-up group block w-full text-left"
+                  className={`fade-up group block w-full text-left ${
+                    selected?.id === video.id ? "opacity-90" : ""
+                  }`}
                 >
-                  <div className="relative overflow-hidden rounded-2xl border border-line bg-panel group-hover:border-accent transition">
+                  <div
+                    className={`relative overflow-hidden rounded-2xl border bg-panel transition group-hover:border-accent ${
+                      selected?.id === video.id
+                        ? "border-accent ring-2 ring-accent/50"
+                        : "border-line"
+                    }`}
+                  >
                     <img
                       src={video.thumbUrl}
                       alt={video.title}
@@ -306,15 +309,20 @@ export default function Home() {
                       className="aspect-video w-full object-cover group-hover:scale-105 transition duration-300"
                     />
                     {video.duration && (
-                      <span className="absolute bottom-2 right-2 rounded bg-black/80 px-1.5 py-0.5 text-[11px] font-bold text-white">
+                      <span className="absolute bottom-2 right-2 rounded bg-black/80 px-2 py-0.5 text-xs font-bold text-white">
                         {video.duration}
                       </span>
                     )}
+                    <span className="absolute inset-0 flex items-center justify-center opacity-0 group-hover:opacity-100 transition">
+                      <span className="rounded-full bg-accent/90 px-4 py-2 text-sm font-bold text-white shadow-lg">
+                        ▶ Play
+                      </span>
+                    </span>
                   </div>
-                  <p className="mt-2 line-clamp-2 text-sm font-semibold leading-snug">
+                  <p className="mt-3 line-clamp-2 text-base font-semibold leading-snug">
                     {video.title}
                   </p>
-                  <p className="mt-0.5 text-xs text-zinc-400">
+                  <p className="mt-1 text-sm text-zinc-400">
                     {formatViews(video.views)} views · {video.rating} · {video.source}
                   </p>
                 </button>
@@ -322,7 +330,7 @@ export default function Home() {
             </div>
 
             {hasMore && (
-              <div className="mt-8 text-center">
+              <div className="mt-10 text-center">
                 <button
                   type="button"
                   onClick={loadMore}
@@ -341,60 +349,6 @@ export default function Home() {
         MABA 18+ — Adults only (18+). All videos are hosted by their original
         platforms.
       </footer>
-
-      {/* Watch modal — official embed player */}
-      {selected && (
-        <div
-          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/85 p-0 sm:p-6"
-          onClick={() => setSelected(null)}
-          role="dialog"
-          aria-modal="true"
-          aria-label="Watch video"
-        >
-          <div
-            className="fade-up w-full max-w-3xl rounded-t-3xl sm:rounded-3xl overflow-hidden border border-line bg-panel"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="aspect-video w-full bg-black">
-              <iframe
-                src={selected.embedUrl}
-                title={selected.title}
-                className="h-full w-full"
-                allow="autoplay; fullscreen"
-                allowFullScreen
-              />
-            </div>
-            <div className="p-5">
-              <div className="flex items-start justify-between gap-3">
-                <div className="min-w-0">
-                  <h3 className="font-bold text-lg leading-snug">{selected.title}</h3>
-                  <p className="text-sm text-zinc-400 mt-1">
-                    {formatViews(selected.views)} views · {selected.rating}
-                    {selected.duration ? ` · ${selected.duration}` : ""} ·{" "}
-                    {selected.source}
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setSelected(null)}
-                  className="shrink-0 rounded-full border border-line px-3 py-1.5 text-sm text-zinc-300 hover:border-accent hover:text-white"
-                  aria-label="Close"
-                >
-                  ✕
-                </button>
-              </div>
-              <a
-                href={selected.url}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="mt-4 block text-center rounded-full border border-line px-6 py-3.5 font-bold text-zinc-200 hover:border-accent transition"
-              >
-                Watch on {selected.source} ↗
-              </a>
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   );
 }
