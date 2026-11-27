@@ -15,7 +15,7 @@ const geistMono = Geist_Mono({
 export const metadata: Metadata = {
   title: "MABA 18+ — Adults Only Videos",
   description:
-    "Adults only (18+). Search and watch videos from RedTube and Eporner — free, no account needed. All videos are hosted by their original platforms.",
+    "Adults only (18+). Search and watch videos from Eporner — free, no account needed. All videos are hosted by their original platforms.",
   robots: { index: false, follow: false },
 };
 
@@ -29,6 +29,11 @@ export default function RootLayout({
       lang="en"
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
+      <head>
+        {/* Video host se connection pehle se tayyar — player tez load ho. */}
+        <link rel="preconnect" href="https://www.eporner.com" />
+        <link rel="preconnect" href="https://static-ca-cdn.eporner.com" />
+      </head>
       <body className="min-h-full flex flex-col">{children}</body>
     </html>
   );

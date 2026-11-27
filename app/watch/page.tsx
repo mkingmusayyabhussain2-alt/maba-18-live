@@ -57,6 +57,22 @@ function WatchInner() {
   const [stuck, setStuck] = useState(false);
   const [embedKey, setEmbedKey] = useState(0);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const playerRef = useRef<HTMLDivElement>(null);
+
+  // Badi screen: player ko fullscreen karo (mobile par sab se bara).
+  const goFullscreen = () => {
+    const el = playerRef.current;
+    if (!el) return;
+    try {
+      const req =
+        el.requestFullscreen ||
+        (el as unknown as { webkitRequestFullscreen?: () => void })
+          .webkitRequestFullscreen;
+      req?.call(el);
+    } catch {
+      // Is browser mein fullscreen nahi — button bas kuch nahi karta.
+    }
+  };
 
   const armTimer = useCallback(() => {
     if (timer.current) clearTimeout(timer.current);
@@ -207,10 +223,11 @@ function WatchInner() {
           </div>
         </div>
 
-        {/* Big player — video plays here, on its own page. */}
-        <div className="fade-up mt-5">
-          <div className="overflow-hidden rounded-3xl border border-line bg-panel shadow-2xl shadow-black/60">
-            <div className="relative aspect-video w-full bg-black">
+        {/* Big player — video plays here, on its own page.
+            Mobile par edge-to-edge (bari screen), desktop par card. */}
+        <div className="fade-up mt-5 -mx-4 sm:mx-0">
+          <div className="overflow-hidden border-y border-line bg-panel sm:rounded-3xl sm:border sm:shadow-2xl sm:shadow-black/60">
+            <div ref={playerRef} className="relative aspect-video w-full bg-black">
               <iframe
                 key={`${id}-${embedKey}`}
                 src={embedUrl}
@@ -223,34 +240,33 @@ function WatchInner() {
                   setLoading(false);
                 }}
               />
+              {/* Loading: sirf spinner, video ke upar koi likhai nahi. */}
               {loading && !stuck && (
-                <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-black/85">
+                <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-black/85">
                   <span className="h-12 w-12 animate-spin rounded-full border-4 border-line border-t-accent" />
-                  <p className="text-sm font-bold text-white">
-                    Video load ho rahi hai…
-                  </p>
                 </div>
               )}
+            </div>
+            <div className="p-5">
+              {/* Atki hui video ka message — player ke NEECHE, upar nahi. */}
               {stuck && (
-                <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-black/90 p-6 text-center">
-                  <p className="text-lg font-bold text-white">
+                <div className="mb-4 rounded-xl border border-accent/30 bg-accent/10 px-4 py-3">
+                  <p className="text-sm font-bold text-white">
                     Video load nahi ho rahi
                   </p>
-                  <p className="max-w-sm text-sm text-zinc-400">
+                  <p className="mt-1 text-sm text-zinc-400">
                     Ye video atak gayi lagti hai — dobara try karo ya neeche
                     se koi aur video chalao.
                   </p>
                   <button
                     type="button"
                     onClick={retry}
-                    className="mt-1 rounded-full bg-accent px-5 py-2.5 text-sm font-bold text-white hover:brightness-110 active:scale-95 transition"
+                    className="mt-3 rounded-full bg-accent px-5 py-2.5 text-sm font-bold text-white hover:brightness-110 active:scale-95 transition"
                   >
                     ↻ Dobara try karo
                   </button>
                 </div>
               )}
-            </div>
-            <div className="p-5">
               <h1 className="font-bold text-lg leading-snug sm:text-2xl">
                 {title}
               </h1>
@@ -264,6 +280,13 @@ function WatchInner() {
                 hai.
               </p>
               <div className="mt-4 flex flex-wrap items-center gap-3">
+                <button
+                  type="button"
+                  onClick={goFullscreen}
+                  className="rounded-full bg-accent px-5 py-2.5 text-sm font-bold text-white hover:brightness-110 active:scale-95 transition"
+                >
+                  ⛶ Badi screen
+                </button>
                 <Link
                   href="/"
                   className="rounded-full border border-line bg-panel px-5 py-2.5 text-sm font-bold text-zinc-200 hover:border-accent hover:text-white transition"
