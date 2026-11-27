@@ -1,7 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
-import { formatViews, type Video } from "@/lib/videos";
+import { useCallback, useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+import { buildWatchUrl, formatViews, type Video } from "@/lib/videos";
 
 const AGE_KEY = "maba18-confirmed";
 
@@ -28,16 +29,7 @@ export default function Home() {
   const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState("");
   const [searched, setSearched] = useState(false);
-  const [selected, setSelected] = useState<Video | null>(null);
-  const playerRef = useRef<HTMLDivElement | null>(null);
-  // Player states: the embed only loads after the user taps Play (a tap is
-  // also the gesture autoplay policies want). Until then the player shows
-  // our own big Play face, so a black box never looks "stuck".
-  const [playerStarted, setPlayerStarted] = useState(false);
-  const [playerLoading, setPlayerLoading] = useState(false);
-  const [playerStuck, setPlayerStuck] = useState(false);
-  const [embedKey, setEmbedKey] = useState(0);
-  const loadTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const router = useRouter();
 
   // Read the saved age choice once, on mount.
   useEffect(() => {
@@ -89,7 +81,6 @@ export default function Home() {
     (q: string) => {
       const query = q.trim();
       if (!query) return;
-      setSelected(null);
       setActiveQuery(query);
       setPage(1);
       setSearched(true);
@@ -98,15 +89,21 @@ export default function Home() {
     [runSearch],
   );
 
-  // First load (after the gate): a default search so the page is never empty.
+  // First load (after the gate): the ?q from the watch page if present,
+  // otherwise a default search so the page is never empty.
   useEffect(() => {
     if (!confirmed) return;
-    const randomPage = 1 + Math.floor(Math.random() * 3);
-    setInput(DEFAULT_SEARCH);
-    setActiveQuery(DEFAULT_SEARCH);
+    const fromUrl =
+      typeof window !== "undefined"
+        ? new URLSearchParams(window.location.search).get("q")?.trim() || ""
+        : "";
+    const firstQuery = fromUrl || DEFAULT_SEARCH;
+    const randomPage = fromUrl ? 1 : 1 + Math.floor(Math.random() * 3);
+    setInput(firstQuery);
+    setActiveQuery(firstQuery);
     setPage(randomPage);
     setSearched(true);
-    void runSearch(DEFAULT_SEARCH, randomPage, false);
+    void runSearch(firstQuery, randomPage, false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [confirmed]);
 
@@ -116,74 +113,9 @@ export default function Home() {
     void runSearch(activeQuery, next, true);
   };
 
-  // Close the inline player with ESC.
-  useEffect(() => {
-    if (!selected) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setSelected(null);
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [selected]);
-
-  // When a video is picked, bring the big inline player into view.
-  useEffect(() => {
-    if (!selected) return;
-    playerRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
-  }, [selected]);
-
-  // A new video always starts from our own Play face (embed not loaded yet).
-  useEffect(() => {
-    if (loadTimer.current) clearTimeout(loadTimer.current);
-    setPlayerStarted(false);
-    setPlayerLoading(false);
-    setPlayerStuck(false);
-    setEmbedKey(0);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selected]);
-
-  // Clear the load timer when leaving the page.
-  useEffect(
-    () => () => {
-      if (loadTimer.current) clearTimeout(loadTimer.current);
-    },
-    [],
-  );
-
-  const armLoadTimer = () => {
-    if (loadTimer.current) clearTimeout(loadTimer.current);
-    loadTimer.current = setTimeout(() => {
-      // Embed still not loaded after 15s: it is stuck, say so plainly.
-      setPlayerLoading(false);
-      setPlayerStuck(true);
-    }, 15000);
-  };
-
-  const startPlayer = () => {
-    setPlayerStuck(false);
-    setPlayerLoading(true);
-    setPlayerStarted(true);
-    setEmbedKey((k) => k + 1);
-    armLoadTimer();
-  };
-
-  const retryPlayer = () => {
-    setPlayerStuck(false);
-    setPlayerLoading(true);
-    setEmbedKey((k) => k + 1);
-    armLoadTimer();
-  };
-
-  const onEmbedLoad = () => {
-    if (loadTimer.current) clearTimeout(loadTimer.current);
-    setPlayerLoading(false);
-  };
-
-  const playNext = () => {
-    if (!selected || videos.length === 0) return;
-    const i = videos.findIndex((v) => v.id === selected.id);
-    const next = videos[(i + 1) % videos.length];
-    if (next) setSelected(next);
+  // Clicking a video opens its own watch page — no player on this page.
+  const openVideo = (video: Video) => {
+    router.push(buildWatchUrl(video, activeQuery));
   };
 
   // --- Under-18 exit screen: nothing else on the page. ---
@@ -258,136 +190,6 @@ export default function Home() {
           </form>
         </div>
 
-        {/* Big inline player — video plays right here, inside the site. */}
-        {selected && (
-          <div ref={playerRef} className="fade-up mt-5 scroll-mt-24">
-            <div className="overflow-hidden rounded-3xl border border-line bg-panel shadow-2xl shadow-black/60">
-              <div className="relative aspect-video w-full bg-black">
-                {!playerStarted ? (
-                  /* Our own player face: big Play button, tap to load the embed. */
-                  <button
-                    type="button"
-                    onClick={startPlayer}
-                    className="group/play absolute inset-0 block h-full w-full text-left"
-                    aria-label="Play video"
-                  >
-                    <img
-                      src={selected.thumbUrl}
-                      alt=""
-                      className="h-full w-full object-cover opacity-80"
-                    />
-                    <span className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-black/40">
-                      <span className="flex h-20 w-20 items-center justify-center rounded-full bg-accent text-3xl font-black text-white shadow-xl transition group-hover/play:scale-110">
-                        ▶
-                      </span>
-                      <span className="rounded-full bg-black/70 px-4 py-2 text-sm font-bold text-white">
-                        ▶ Play — video yahin chalegi
-                      </span>
-                    </span>
-                    {selected.duration && (
-                      <span className="absolute bottom-3 right-3 rounded bg-black/80 px-2 py-0.5 text-xs font-bold text-white">
-                        {selected.duration}
-                      </span>
-                    )}
-                  </button>
-                ) : (
-                  <>
-                    <iframe
-                      key={embedKey}
-                      src={selected.embedUrl}
-                      title={selected.title}
-                      className="h-full w-full"
-                      allow="autoplay; fullscreen"
-                      allowFullScreen
-                      onLoad={onEmbedLoad}
-                    />
-                    {playerLoading && (
-                      <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-black/85">
-                        <span className="h-12 w-12 animate-spin rounded-full border-4 border-line border-t-accent" />
-                        <p className="text-sm font-bold text-white">
-                          Video load ho rahi hai…
-                        </p>
-                      </div>
-                    )}
-                    {playerStuck && (
-                      <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-black/90 p-6 text-center">
-                        <p className="text-lg font-bold text-white">
-                          Video load nahi ho rahi
-                        </p>
-                        <p className="max-w-sm text-sm text-zinc-400">
-                          Ye video atak gayi lagti hai — dobara try karo ya
-                          agli video chalao.
-                        </p>
-                        <div className="mt-1 flex flex-wrap justify-center gap-2">
-                          <button
-                            type="button"
-                            onClick={retryPlayer}
-                            className="rounded-full bg-accent px-5 py-2.5 text-sm font-bold text-white hover:brightness-110 active:scale-95 transition"
-                          >
-                            ↻ Dobara try karo
-                          </button>
-                          <button
-                            type="button"
-                            onClick={playNext}
-                            className="rounded-full border border-line bg-panel px-5 py-2.5 text-sm font-bold text-zinc-200 hover:border-accent hover:text-white transition"
-                          >
-                            Agli video ▶
-                          </button>
-                        </div>
-                      </div>
-                    )}
-                  </>
-                )}
-              </div>
-              <div className="p-5">
-                <div className="flex items-start justify-between gap-3">
-                  <div className="min-w-0">
-                    <h3 className="font-bold text-lg leading-snug sm:text-xl">
-                      {selected.title}
-                    </h3>
-                    <p className="text-sm text-zinc-400 mt-1.5">
-                      {formatViews(selected.views)} views · {selected.rating}
-                      {selected.duration ? ` · ${selected.duration}` : ""} ·{" "}
-                      {selected.source}
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setSelected(null)}
-                    className="shrink-0 rounded-full border border-line px-3.5 py-1.5 text-sm font-bold text-zinc-300 hover:border-accent hover:text-white"
-                    aria-label="Close player"
-                  >
-                    ✕ Close
-                  </button>
-                </div>
-                {playerStarted && !playerStuck && (
-                  <p className="mt-3 rounded-xl border border-accent/30 bg-accent/10 px-4 py-2.5 text-sm font-semibold text-zinc-200">
-                    ▶ Video yahin chalegi — player ke andar Play dabao, agar
-                    video khud na chale to.
-                  </p>
-                )}
-                <div className="mt-4 flex flex-wrap items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={playNext}
-                    className="rounded-full border border-accent bg-accent/10 px-5 py-2.5 text-sm font-bold text-white hover:bg-accent transition"
-                  >
-                    Agli video ▶
-                  </button>
-                  <a
-                    href={selected.url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="text-sm font-semibold text-zinc-400 underline underline-offset-4 hover:text-white"
-                  >
-                    Watch on {selected.source} ↗
-                  </a>
-                </div>
-              </div>
-            </div>
-          </div>
-        )}
-
         {/* Loading skeletons */}
         {loading && (
           <div className="mt-6 grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
@@ -427,7 +229,7 @@ export default function Home() {
           </div>
         )}
 
-        {/* Results grid — bigger, clearer cards */}
+        {/* Results grid — bigger, clearer cards. Click opens the watch page. */}
         {!loading && videos.length > 0 && (
           <>
             <div className="mt-6 grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
@@ -435,23 +237,21 @@ export default function Home() {
                 <button
                   key={video.id}
                   type="button"
-                  onClick={() => setSelected(video)}
-                  className={`fade-up group block w-full text-left ${
-                    selected?.id === video.id ? "opacity-90" : ""
-                  }`}
+                  onClick={() => openVideo(video)}
+                  className="fade-up group block w-full text-left"
                 >
-                  <div
-                    className={`relative overflow-hidden rounded-2xl border bg-panel transition group-hover:border-accent ${
-                      selected?.id === video.id
-                        ? "border-accent ring-2 ring-accent/50"
-                        : "border-line"
-                    }`}
-                  >
+                  <div className="relative overflow-hidden rounded-2xl border border-line bg-panel transition group-hover:border-accent">
+                    <span className="absolute inset-0 flex items-center justify-center text-3xl text-zinc-600">
+                      ▶
+                    </span>
                     <img
                       src={video.thumbUrl}
                       alt={video.title}
                       loading="lazy"
-                      className="aspect-video w-full object-cover group-hover:scale-105 transition duration-300"
+                      className="relative aspect-video w-full object-cover group-hover:scale-105 transition duration-300"
+                      onError={(e) => {
+                        e.currentTarget.style.visibility = "hidden";
+                      }}
                     />
                     {video.duration && (
                       <span className="absolute bottom-2 right-2 rounded bg-black/80 px-2 py-0.5 text-xs font-bold text-white">
