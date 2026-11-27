@@ -30,6 +30,14 @@ export default function Home() {
   const [searched, setSearched] = useState(false);
   const [selected, setSelected] = useState<Video | null>(null);
   const playerRef = useRef<HTMLDivElement | null>(null);
+  // Player states: the embed only loads after the user taps Play (a tap is
+  // also the gesture autoplay policies want). Until then the player shows
+  // our own big Play face, so a black box never looks "stuck".
+  const [playerStarted, setPlayerStarted] = useState(false);
+  const [playerLoading, setPlayerLoading] = useState(false);
+  const [playerStuck, setPlayerStuck] = useState(false);
+  const [embedKey, setEmbedKey] = useState(0);
+  const loadTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Read the saved age choice once, on mount.
   useEffect(() => {
@@ -124,6 +132,60 @@ export default function Home() {
     playerRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
   }, [selected]);
 
+  // A new video always starts from our own Play face (embed not loaded yet).
+  useEffect(() => {
+    if (loadTimer.current) clearTimeout(loadTimer.current);
+    setPlayerStarted(false);
+    setPlayerLoading(false);
+    setPlayerStuck(false);
+    setEmbedKey(0);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selected]);
+
+  // Clear the load timer when leaving the page.
+  useEffect(
+    () => () => {
+      if (loadTimer.current) clearTimeout(loadTimer.current);
+    },
+    [],
+  );
+
+  const armLoadTimer = () => {
+    if (loadTimer.current) clearTimeout(loadTimer.current);
+    loadTimer.current = setTimeout(() => {
+      // Embed still not loaded after 15s: it is stuck, say so plainly.
+      setPlayerLoading(false);
+      setPlayerStuck(true);
+    }, 15000);
+  };
+
+  const startPlayer = () => {
+    setPlayerStuck(false);
+    setPlayerLoading(true);
+    setPlayerStarted(true);
+    setEmbedKey((k) => k + 1);
+    armLoadTimer();
+  };
+
+  const retryPlayer = () => {
+    setPlayerStuck(false);
+    setPlayerLoading(true);
+    setEmbedKey((k) => k + 1);
+    armLoadTimer();
+  };
+
+  const onEmbedLoad = () => {
+    if (loadTimer.current) clearTimeout(loadTimer.current);
+    setPlayerLoading(false);
+  };
+
+  const playNext = () => {
+    if (!selected || videos.length === 0) return;
+    const i = videos.findIndex((v) => v.id === selected.id);
+    const next = videos[(i + 1) % videos.length];
+    if (next) setSelected(next);
+  };
+
   // --- Under-18 exit screen: nothing else on the page. ---
   if (exited) {
     return (
@@ -200,14 +262,82 @@ export default function Home() {
         {selected && (
           <div ref={playerRef} className="fade-up mt-5 scroll-mt-24">
             <div className="overflow-hidden rounded-3xl border border-line bg-panel shadow-2xl shadow-black/60">
-              <div className="aspect-video w-full bg-black">
-                <iframe
-                  src={selected.embedUrl}
-                  title={selected.title}
-                  className="h-full w-full"
-                  allow="autoplay; fullscreen"
-                  allowFullScreen
-                />
+              <div className="relative aspect-video w-full bg-black">
+                {!playerStarted ? (
+                  /* Our own player face: big Play button, tap to load the embed. */
+                  <button
+                    type="button"
+                    onClick={startPlayer}
+                    className="group/play absolute inset-0 block h-full w-full text-left"
+                    aria-label="Play video"
+                  >
+                    <img
+                      src={selected.thumbUrl}
+                      alt=""
+                      className="h-full w-full object-cover opacity-80"
+                    />
+                    <span className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-black/40">
+                      <span className="flex h-20 w-20 items-center justify-center rounded-full bg-accent text-3xl font-black text-white shadow-xl transition group-hover/play:scale-110">
+                        ▶
+                      </span>
+                      <span className="rounded-full bg-black/70 px-4 py-2 text-sm font-bold text-white">
+                        ▶ Play — video yahin chalegi
+                      </span>
+                    </span>
+                    {selected.duration && (
+                      <span className="absolute bottom-3 right-3 rounded bg-black/80 px-2 py-0.5 text-xs font-bold text-white">
+                        {selected.duration}
+                      </span>
+                    )}
+                  </button>
+                ) : (
+                  <>
+                    <iframe
+                      key={embedKey}
+                      src={selected.embedUrl}
+                      title={selected.title}
+                      className="h-full w-full"
+                      allow="autoplay; fullscreen"
+                      allowFullScreen
+                      onLoad={onEmbedLoad}
+                    />
+                    {playerLoading && (
+                      <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-black/85">
+                        <span className="h-12 w-12 animate-spin rounded-full border-4 border-line border-t-accent" />
+                        <p className="text-sm font-bold text-white">
+                          Video load ho rahi hai…
+                        </p>
+                      </div>
+                    )}
+                    {playerStuck && (
+                      <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-black/90 p-6 text-center">
+                        <p className="text-lg font-bold text-white">
+                          Video load nahi ho rahi
+                        </p>
+                        <p className="max-w-sm text-sm text-zinc-400">
+                          Ye video atak gayi lagti hai — dobara try karo ya
+                          agli video chalao.
+                        </p>
+                        <div className="mt-1 flex flex-wrap justify-center gap-2">
+                          <button
+                            type="button"
+                            onClick={retryPlayer}
+                            className="rounded-full bg-accent px-5 py-2.5 text-sm font-bold text-white hover:brightness-110 active:scale-95 transition"
+                          >
+                            ↻ Dobara try karo
+                          </button>
+                          <button
+                            type="button"
+                            onClick={playNext}
+                            className="rounded-full border border-line bg-panel px-5 py-2.5 text-sm font-bold text-zinc-200 hover:border-accent hover:text-white transition"
+                          >
+                            Agli video ▶
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                  </>
+                )}
               </div>
               <div className="p-5">
                 <div className="flex items-start justify-between gap-3">
@@ -230,14 +360,29 @@ export default function Home() {
                     ✕ Close
                   </button>
                 </div>
-                <a
-                  href={selected.url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="mt-3 inline-block text-sm font-semibold text-zinc-400 underline underline-offset-4 hover:text-white"
-                >
-                  Watch on {selected.source} ↗
-                </a>
+                {playerStarted && !playerStuck && (
+                  <p className="mt-3 rounded-xl border border-accent/30 bg-accent/10 px-4 py-2.5 text-sm font-semibold text-zinc-200">
+                    ▶ Video yahin chalegi — player ke andar Play dabao, agar
+                    video khud na chale to.
+                  </p>
+                )}
+                <div className="mt-4 flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={playNext}
+                    className="rounded-full border border-accent bg-accent/10 px-5 py-2.5 text-sm font-bold text-white hover:bg-accent transition"
+                  >
+                    Agli video ▶
+                  </button>
+                  <a
+                    href={selected.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-sm font-semibold text-zinc-400 underline underline-offset-4 hover:text-white"
+                  >
+                    Watch on {selected.source} ↗
+                  </a>
+                </div>
               </div>
             </div>
           </div>
