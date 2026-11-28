@@ -16,6 +16,18 @@ interface EpornerVideo {
   default_thumb?: { src?: string | null } | null;
 }
 
+/** Sitemap XML mein bare "&" invalid hai — watch URLs mein query params
+    hote hain, is liye "&" ko "&amp;" karna zaroori hai (Next.js khud
+    escape nahi karta, live file mein raw "&" aa raha tha). */
+function escapeXml(value: string): string {
+  return value
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&apos;");
+}
+
 function ratingPercent(value: string | number | null | undefined): string {
   const n = typeof value === "string" ? parseFloat(value) : (value ?? 0);
   if (!n || Number.isNaN(n)) return "New";
@@ -67,7 +79,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
         if (seen.has(video.id)) continue;
         seen.add(video.id);
         entries.push({
-          url: `${BASE}${buildWatchUrl(video, QUERIES[i])}`,
+          url: escapeXml(`${BASE}${buildWatchUrl(video, QUERIES[i])}`),
           lastModified: new Date(),
           priority: 0.7,
         });
