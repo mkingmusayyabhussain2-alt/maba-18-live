@@ -13,10 +13,33 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
+  metadataBase: new URL("https://maba-18-live.vercel.app"),
   title: "MABA 18+ — Adults Only Videos",
   description:
     "Adults only (18+). Search and watch videos from Eporner — free, no account needed. All videos are hosted by their original platforms.",
-  robots: { index: false, follow: false },
+  alternates: { canonical: "https://maba-18-live.vercel.app" },
+  openGraph: {
+    title: "MABA 18+ — Adults Only Videos",
+    description:
+      "Adults only (18+). Search and watch videos from Eporner — free, no account needed. All videos are hosted by their original platforms.",
+    url: "https://maba-18-live.vercel.app",
+    siteName: "MABA 18+",
+    images: [
+      {
+        url: "/og-image.png",
+        width: 1200,
+        height: 630,
+      },
+    ],
+    type: "website",
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "MABA 18+ — Adults Only Videos",
+    description:
+      "Adults only (18+). Search and watch videos from Eporner — free, no account needed. All videos are hosted by their original platforms.",
+    images: ["/og-image.png"],
+  },
 };
 
 export default function RootLayout({

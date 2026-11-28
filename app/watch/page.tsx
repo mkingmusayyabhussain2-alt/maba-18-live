@@ -140,9 +140,7 @@ function WatchInner() {
   if (!confirmed) {
     return (
       <div className="flex flex-1 flex-col items-center justify-center px-6 text-center">
-        <p className="text-5xl font-black tracking-tight">
-          MABA <span className="text-accent">18+</span>
-        </p>
+        <img src="/logo.svg" alt="MABA 18+" className="mx-auto h-16 w-auto" />
         <p className="mt-6 text-xl font-bold">This site is for adults only (18+)</p>
         <p className="mt-2 max-w-md text-sm leading-relaxed text-zinc-400">
           You must be 18 years or older to enter. By entering, you confirm that
@@ -375,8 +373,11 @@ function WatchInner() {
       </main>
 
       <footer className="border-t border-line py-4 px-4 text-center text-xs leading-relaxed text-zinc-500">
-        MABA 18+ — Adults only (18+). All videos are hosted by their original
-        platforms.
+        <img src="/logo.svg" alt="MABA 18+" className="mx-auto h-7 w-auto" />
+        <p className="mt-2">
+          Adults only (18+). All videos are hosted by their original
+          platforms.
+        </p>
       </footer>
     </div>
   );

@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 340 80" role="img" aria-label="MABA 18+">
+  <!-- Play mark: red rounded square, white triangle -->
+  <rect x="2" y="8" width="64" height="64" rx="14" fill="#e32b3c"/>
+  <polygon points="26,26 26,54 50,40" fill="#ffffff"/>
+  <!-- Wordmark: MABA 18+ in bold red -->
+  <text x="80" y="56" font-family="Arial, Helvetica, sans-serif" font-size="46" font-weight="900" letter-spacing="1" fill="#e32b3c">MABA 18+</text>
+</svg>
