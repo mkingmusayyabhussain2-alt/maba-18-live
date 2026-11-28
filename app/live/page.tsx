@@ -206,10 +206,20 @@ export default function LivePage() {
         {!loading && configured === true && !error && rooms.length === 0 && (
           <div className="mt-10 rounded-2xl border border-line bg-panel p-8 text-center">
             <p className="text-2xl">🔴</p>
-            <p className="text-lg font-bold mt-2">Is waqt koi live nahi hai</p>
-            <p className="text-zinc-400 mt-1">
-              Abhi koi room online nahi — thodi der baad Refresh dabao.
+            <p className="text-lg font-bold mt-2">
+              Abhi koi live room online nahi hai
             </p>
+            <p className="text-zinc-400 mt-1">
+              Thodi der mein dobara dekho — jaise hi koi live aayegi, yahan
+              dikh jayegi.
+            </p>
+            <button
+              type="button"
+              onClick={() => void loadRooms()}
+              className="mt-4 rounded-full bg-accent px-5 py-2 text-sm font-bold text-white hover:brightness-110"
+            >
+              ↻ Refresh
+            </button>
           </div>
         )}
 

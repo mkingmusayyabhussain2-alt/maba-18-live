@@ -3,9 +3,11 @@ import { NextRequest, NextResponse } from "next/server";
 // ---------------------------------------------------------------------------
 // Chaturbate — official public affiliate API (onlinerooms).
 // Needs the affiliate username (wm) + the viewer's IP (client_ip).
-// The wm code comes from the owner's Chaturbate affiliate account — it is
-// NOT in the repo and is read only from the CHATURBATE_WM env var.
-// Without it the Live section shows a "coming soon" card, never fake rooms.
+// The wm code is the owner's public affiliate username ("maba18live") — it
+// appears in Chaturbate's public promo links, so it is NOT a secret; it is
+// still kept server-side only and is NEVER included in any API response.
+// Env var wins; the literal username below is only the fallback.
+// Without a wm the Live section shows a "coming soon" card, never fake rooms.
 // ---------------------------------------------------------------------------
 
 export interface LiveRoom {
@@ -39,7 +41,7 @@ interface CbResponse {
 }
 
 export async function GET(req: NextRequest) {
-  const wm = (process.env.CHATURBATE_WM || "").trim();
+  const wm = (process.env.CHATURBATE_WM || "maba18live").trim();
   if (!wm) {
     // Live is wired up but the affiliate code is not set yet — the page
     // shows the setup-pending card. Never throw, never expose the wm.
