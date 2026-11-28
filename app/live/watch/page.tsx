@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useEffect, useState } from "react";
+import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import type { LiveRoom } from "@/app/api/live/route";
@@ -26,6 +26,15 @@ function LiveWatchInner() {
   const router = useRouter();
   const params = useSearchParams();
   const roomName = params.get("room") || "";
+
+  // Embed URL mein sirf safe username jaye (Chaturbate usernames
+  // letters, digits aur underscore hote hain).
+  const safeRoom = roomName.replace(/[^A-Za-z0-9_]/g, "");
+  // Official Chaturbate embed (Promo Tools > Embed Cam, Revshare):
+  // live room isi site ke andar chalta hai, bahar nahi jana parta.
+  const embedUrl = safeRoom
+    ? `https://cbxyz.com/in/?tour=Limj&campaign=vRGIe&track=embed&signup_notice=1&b=${encodeURIComponent(safeRoom)}&disable_sound=1&mobileRedirect=never`
+    : "";
 
   // Age gate (same key as the rest of the site).
   const [confirmed, setConfirmed] = useState<boolean | null>(null);
@@ -71,6 +80,53 @@ function LiveWatchInner() {
       }
     })();
   }, [confirmed, roomName]);
+
+  // Player load state (video watch page jaisa pattern).
+  const [loading, setLoading] = useState(true);
+  const [stuck, setStuck] = useState(false);
+  const [embedKey, setEmbedKey] = useState(0);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const playerRef = useRef<HTMLDivElement>(null);
+
+  // Badi screen: player ko fullscreen karo (mobile par sab se bara).
+  const goFullscreen = () => {
+    const el = playerRef.current;
+    if (!el) return;
+    try {
+      const req =
+        el.requestFullscreen ||
+        (el as unknown as { webkitRequestFullscreen?: () => void })
+          .webkitRequestFullscreen;
+      req?.call(el);
+    } catch {
+      // Is browser mein fullscreen nahi — button bas kuch nahi karta.
+    }
+  };
+
+  const armTimer = useCallback(() => {
+    if (timer.current) clearTimeout(timer.current);
+    setLoading(true);
+    setStuck(false);
+    timer.current = setTimeout(() => {
+      setLoading(false);
+      setStuck(true);
+    }, 15000);
+  }, []);
+
+  // (Re)arm the timer whenever a new room opens.
+  useEffect(() => {
+    if (!confirmed || !embedUrl) return;
+    armTimer();
+    return () => {
+      if (timer.current) clearTimeout(timer.current);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [roomName, confirmed]);
+
+  const retry = () => {
+    setEmbedKey((k) => k + 1);
+    armTimer();
+  };
 
   // --- Age gate first: nothing behind it loads until confirmed. ---
   if (confirmed === null) {
@@ -146,18 +202,23 @@ function LiveWatchInner() {
           </div>
         </div>
 
-        {/* Room card — live video Chaturbate par chalti hai, is liye yahan
-            se wahan ka button hai (koi fake player nahi). */}
+        {/* Live player — official Chaturbate embed, video isi site ke
+            andar chalti hai. Mobile par edge-to-edge (bari screen),
+            desktop par card. */}
         <div className="fade-up mt-5 -mx-4 sm:mx-0">
           <div className="overflow-hidden border-y border-line bg-panel sm:rounded-3xl sm:border sm:shadow-2xl sm:shadow-black/60">
-            <div className="relative aspect-video w-full bg-black">
-              {room?.imageUrl ? (
-                <img
-                  src={room.imageUrl}
-                  alt={room.username}
-                  className="h-full w-full object-cover"
-                  onError={(e) => {
-                    e.currentTarget.style.visibility = "hidden";
+            <div ref={playerRef} className="relative aspect-video w-full bg-black">
+              {embedUrl ? (
+                <iframe
+                  key={`${safeRoom}-${embedKey}`}
+                  src={embedUrl}
+                  title={`Live — ${roomName}`}
+                  className="h-full w-full"
+                  allow="autoplay; fullscreen"
+                  allowFullScreen
+                  onLoad={() => {
+                    if (timer.current) clearTimeout(timer.current);
+                    setLoading(false);
                   }}
                 />
               ) : (
@@ -165,17 +226,42 @@ function LiveWatchInner() {
                   ▶
                 </span>
               )}
-              <span className="absolute top-3 left-3 flex items-center gap-1.5 rounded-full bg-red-600 px-3 py-1 text-xs font-black text-white">
+              {/* Loading: sirf spinner, video ke upar koi likhai nahi. */}
+              {loading && !stuck && embedUrl && (
+                <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-black/85">
+                  <span className="h-12 w-12 animate-spin rounded-full border-4 border-line border-t-accent" />
+                </div>
+              )}
+              <span className="pointer-events-none absolute top-3 left-3 flex items-center gap-1.5 rounded-full bg-red-600 px-3 py-1 text-xs font-black text-white">
                 <span className="inline-block h-2 w-2 rounded-full bg-white animate-pulse" />
                 LIVE
               </span>
               {room && (
-                <span className="absolute bottom-3 right-3 rounded bg-black/80 px-2.5 py-1 text-xs font-bold text-white">
+                <span className="pointer-events-none absolute bottom-3 right-3 rounded bg-black/80 px-2.5 py-1 text-xs font-bold text-white">
                   👁 {room.viewers.toLocaleString()} watching
                 </span>
               )}
             </div>
             <div className="p-5">
+              {/* Atki hui live ka message — player ke NEECHE, upar nahi. */}
+              {stuck && (
+                <div className="mb-4 rounded-xl border border-accent/30 bg-accent/10 px-4 py-3">
+                  <p className="text-sm font-bold text-white">
+                    Live load nahi ho rahi
+                  </p>
+                  <p className="mt-1 text-sm text-zinc-400">
+                    Ye room atak gaya lagta hai — dobara try karo, ya neeche
+                    wale button se Chaturbate par dekho.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={retry}
+                    className="mt-3 rounded-full bg-accent px-5 py-2.5 text-sm font-bold text-white hover:brightness-110 active:scale-95 transition"
+                  >
+                    ↻ Dobara try karo
+                  </button>
+                </div>
+              )}
               <h1 className="font-bold text-lg leading-snug sm:text-2xl">
                 {roomName}
                 {room?.age ? <span className="text-zinc-400"> · {room.age}</span> : ""}
@@ -196,10 +282,17 @@ function LiveWatchInner() {
                 </p>
               )}
               <p className="mt-3 rounded-xl border border-accent/30 bg-accent/10 px-4 py-2.5 text-sm font-semibold text-zinc-200">
-                ▶ Live video Chaturbate par chalegi — neeche wala button dabao,
-                wahan ja kar dekho. Is site par koi fake player nahi hai.
+                ▶ Live video yahin chalegi — player ke andar hi dekho. Agar
+                player na chale to neeche wale button se Chaturbate par dekho.
               </p>
               <div className="mt-4 flex flex-wrap items-center gap-3">
+                <button
+                  type="button"
+                  onClick={goFullscreen}
+                  className="rounded-full bg-accent px-5 py-2.5 text-sm font-bold text-white hover:brightness-110 active:scale-95 transition"
+                >
+                  ⛶ Badi screen
+                </button>
                 <a
                   href={roomUrl}
                   target="_blank"

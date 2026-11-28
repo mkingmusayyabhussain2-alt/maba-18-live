@@ -57,6 +57,7 @@ export default function RootLayout({
         <link rel="preconnect" href="https://www.eporner.com" />
         <link rel="preconnect" href="https://static-ca-cdn.eporner.com" />
         <link rel="preconnect" href="https://chaturbate.com" />
+        <link rel="preconnect" href="https://cbxyz.com" />
       </head>
       <body className="min-h-full flex flex-col">{children}</body>
     </html>
