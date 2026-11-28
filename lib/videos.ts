@@ -8,6 +8,8 @@ export interface Video {
   title: string;
   /** Grid thumbnail image. */
   thumbUrl: string;
+  /** All stills for this video (Photos section). Empty for plain listings. */
+  thumbs?: string[];
   /** Duration as shown by the source, e.g. "14:13". */
   duration: string;
   views: number;

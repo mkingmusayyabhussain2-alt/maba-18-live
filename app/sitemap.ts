@@ -54,6 +54,8 @@ async function fetchQuery(q: string): Promise<Video[]> {
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const home: MetadataRoute.Sitemap = [
     { url: BASE, lastModified: new Date(), priority: 1 },
+    { url: `${BASE}/photos`, lastModified: new Date(), priority: 0.8 },
+    { url: `${BASE}/live`, lastModified: new Date(), priority: 0.8 },
   ];
   try {
     const lists = await Promise.all(QUERIES.map((q) => fetchQuery(q)));

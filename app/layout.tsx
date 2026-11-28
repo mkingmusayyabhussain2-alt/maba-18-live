@@ -56,6 +56,7 @@ export default function RootLayout({
         {/* Video host se connection pehle se tayyar — player tez load ho. */}
         <link rel="preconnect" href="https://www.eporner.com" />
         <link rel="preconnect" href="https://static-ca-cdn.eporner.com" />
+        <link rel="preconnect" href="https://chaturbate.com" />
       </head>
       <body className="min-h-full flex flex-col">{children}</body>
     </html>

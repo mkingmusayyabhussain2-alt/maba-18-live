@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { buildWatchUrl, formatViews, type Video } from "@/lib/videos";
+import SiteTabs from "@/app/tabs";
 
 const AGE_KEY = "maba18-confirmed";
 
@@ -186,6 +187,7 @@ export default function Home() {
               Search
             </button>
           </form>
+          <SiteTabs active="videos" />
         </div>
 
         {/* Loading skeletons */}
