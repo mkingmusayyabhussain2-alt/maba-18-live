@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import type { LiveRoom } from "@/app/api/live/route";
 import SiteTabs from "@/app/tabs";
+import AdBanner from "@/app/ad-banner";
 
 const AGE_KEY = "maba18-confirmed";
 
@@ -294,6 +295,9 @@ export default function LivePage() {
             </div>
           </>
         )}
+
+        {/* ExoClick 300x250 banner */}
+        <AdBanner />
       </main>
 
       <footer className="border-t border-line py-4 px-4 text-center text-xs leading-relaxed text-zinc-500">

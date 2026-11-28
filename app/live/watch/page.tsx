@@ -4,6 +4,7 @@ import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import type { LiveRoom } from "@/app/api/live/route";
+import AdBanner from "@/app/ad-banner";
 
 const AGE_KEY = "maba18-confirmed";
 
@@ -311,6 +312,9 @@ function LiveWatchInner() {
             </div>
           </div>
         </div>
+
+        {/* ExoClick 300x250 banner — player ke neeche */}
+        <AdBanner />
 
         {/* Suggested live rooms */}
         <h2 className="mt-10 mb-4 text-xl font-black tracking-tight">

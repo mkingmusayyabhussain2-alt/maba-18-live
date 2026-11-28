@@ -9,6 +9,7 @@ import {
   isAllowedEmbed,
   type Video,
 } from "@/lib/videos";
+import AdBanner from "@/app/ad-banner";
 
 const AGE_KEY = "maba18-confirmed";
 
@@ -305,6 +306,9 @@ function WatchInner() {
             </div>
           </div>
         </div>
+
+        {/* ExoClick 300x250 banner — player ke neeche */}
+        <AdBanner />
 
         {/* Suggested videos */}
         <h2 className="mt-10 mb-4 text-xl font-black tracking-tight">

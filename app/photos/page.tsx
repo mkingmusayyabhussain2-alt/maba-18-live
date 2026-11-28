@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { buildWatchUrl, formatViews, type Video } from "@/lib/videos";
 import SiteTabs from "@/app/tabs";
+import AdBanner from "@/app/ad-banner";
 
 const AGE_KEY = "maba18-confirmed";
 
@@ -293,6 +294,9 @@ export default function PhotosPage() {
             )}
           </>
         )}
+
+        {/* ExoClick 300x250 banner */}
+        <AdBanner />
       </main>
 
       <footer className="border-t border-line py-4 px-4 text-center text-xs leading-relaxed text-zinc-500">
